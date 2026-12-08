@@ -39,4 +39,33 @@ describe("MemoryStorage", () => {
   // TODO: getSpans returns spans sorted by startAt (save the later one first)
   // TODO: saving the same span id twice gives one span, not two
   // TODO: spans from another run don't show up
+  
+  
+  it("returns spans sorted by startAt", async () => {
+  const store = new MemoryStorage();
+  await store.saveSpan(makeSpan("s2", "run_1", 2000)); // later one saved first
+  await store.saveSpan(makeSpan("s1", "run_1", 1000));
+
+  const spans = await store.getSpans("run_1");
+
+  expect(spans.map((s) => s.id)).toEqual(["s1", "s2"]);
+});
+
+it("keeps one span when the same id is saved twice", async () => {
+  const store = new MemoryStorage();
+  await store.saveSpan(makeSpan("s1", "run_1", 1000));
+  await store.saveSpan(makeSpan("s1", "run_1", 1000));
+
+  expect(await store.getSpans("run_1")).toHaveLength(1);
+});
+
+it("does not return spans from another run", async () => {
+  const store = new MemoryStorage();
+  await store.saveSpan(makeSpan("s1", "run_1", 1000));
+  await store.saveSpan(makeSpan("s2", "run_2", 1000));
+
+  const spans = await store.getSpans("run_1");
+
+  expect(spans.map((s) => s.id)).toEqual(["s1"]);
+});
 });

@@ -4,14 +4,14 @@ import type { Span } from "../tracer/schema.js";
 
 export class MemoryStorage implements StorageAdapter {
   private runs = new Map<string, Run>();
-  private spans: Span[] = [];
+  private spans = new Map<string, Span>();
 
   async saveRun(run: Run) {
     this.runs.set(run.id, run);
   }
 
   async saveSpan(span: Span) {
-    this.spans.push(span);
+    this.spans.set(span.id, span);
   }
 
   async getRun(id: string) {
@@ -19,7 +19,7 @@ export class MemoryStorage implements StorageAdapter {
   }
 
   async getSpans(runId: string) {
-    return this.spans
+    return [...this.spans.values()]
       .filter((span) => span.runId === runId)
       .sort((a, b) => a.startAt - b.startAt);
   }
