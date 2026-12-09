@@ -1,4 +1,6 @@
 import type { Provider } from "./type.js";
+import {ProviderError} from "./errors.js" 
+
 
 export function createGroqProvider(apiKey: string): Provider {
   return {
@@ -16,10 +18,12 @@ export function createGroqProvider(apiKey: string): Provider {
         }),
       });
 
-      if (!res.ok) {
-        throw new Error(`Groq request failed (${res.status}): ${await res.text()}`);
+        if (!res.ok) {
+        throw new ProviderError(
+          res.status,
+          `Groq request failed (${res.status}): ${await res.text()}`,
+        );
       }
-
       const data = await res.json();
 
       return {
