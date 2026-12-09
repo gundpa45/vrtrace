@@ -36,4 +36,26 @@ describe("tracer", () => {
     expect(spans[0].status).toBe("success");
     expect(spans[0].output).toBe("hi");
   });
+  it("traceModel records an error span and rethrows", async () => {
+  const storage = new MemoryStorage();
+  const tracer = createTracer(storage);
+  const run = await tracer.startRun();
+
+  const failingProvider = {
+    name: "fake",
+    call: async () => {
+      throw new Error("boom");
+    },
+  };
+
+  await expect(
+    tracer.traceModel(failingProvider, { model: "m", prompt: "hello" }, { runId: run.id }),
+  ).rejects.toThrow("boom");
+
+  const spans = await storage.getSpans(run.id);
+
+  expect(spans).toHaveLength(1);
+  expect(spans[0].status).toBe("error");
+  expect(spans[0].error).toBe("boom");
+});
 });

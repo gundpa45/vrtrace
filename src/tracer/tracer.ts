@@ -14,30 +14,45 @@ export function createTracer(storage: StorageAdapter) {
       await storage.saveRun(run);
       return run;
     },
-   async traceModel(
+async traceModel(
   provider: Provider,
   request: ModelRequest,
   ctx: { runId: string; parentId?: string },
 ): Promise<ModelResponse> {
-  const id = crypto.randomUUID();
-  const startAt = Date.now();
-
-  const response = await provider.call(request);
-
-  await storage.saveSpan({
-    id,
+  const base = {
+    id: crypto.randomUUID(),
     runId: ctx.runId,
     parentId: ctx.parentId,
-    kind: "model",
+    kind: "model" as const,
     provider: provider.name,
     model: request.model,
     input: request.prompt,
+    startAt: Date.now(),
+    costUSD: 0, // pricing table comes in Week 2
+  };
+
+  let response: ModelResponse;
+  try {
+    response = await provider.call(request);
+  } catch (err) {
+    await storage.saveSpan({
+      ...base,
+      output: undefined,
+      endAt: Date.now(),
+      inputToken: 0,
+      outputToken: 0,
+      status: "error",
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw err; // never swallow the failure
+  }
+
+  await storage.saveSpan({
+    ...base,
     output: response.text,
-    startAt,
     endAt: Date.now(),
     inputToken: response.inputTokens,
     outputToken: response.outputTokens,
-    costUSD: 0, // pricing table comes in Week 2
     status: "success",
   });
 
