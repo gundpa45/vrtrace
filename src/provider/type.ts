@@ -1,6 +1,7 @@
 export interface ModelRequest{
         model:string,
         prompt:string
+        signal?:AbortSignal
 }
 
 export interface ModelResponse {
