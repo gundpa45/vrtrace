@@ -1,6 +1,6 @@
-import { MemoryStorage } from "./src/storage/memory.js";
-import { createTracer } from "./src/tracer/tracer.js";
-import { createGroqProvider } from "./src/provider/groq.js";
+import { MemoryStorage } from "../src/storage/memory.js";
+import { createTracer } from "../src/tracer/tracer.js";
+import { createGroqProvider } from "../src/provider/groq.js";
 import process from "process";
 // import process from "process";
 

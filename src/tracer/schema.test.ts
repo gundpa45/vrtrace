@@ -4,7 +4,7 @@ import { spanSchema } from "./schema.js";
 const validSpan = {
   id: "span_1",
   runId: "run_1",
-  kind: "model",
+  kind: "model" as const,
   provider: "groq",
   model: "llama-3.3-70b-versatile",
   input: "hello",
@@ -14,7 +14,7 @@ const validSpan = {
   inputToken: 5,
   outputToken: 8,
   costUSD: 0.0001,
-  status: "success",
+  status: "success" as const,
 };
 
 describe("spanSchema", () => {
@@ -22,7 +22,17 @@ describe("spanSchema", () => {
     expect(spanSchema.safeParse(validSpan).success).toBe(true);
   });
 
-  // TODO: rejects a bad status, e.g. "banana"
-  // TODO: rejects a span with a missing field, e.g. no runId
-  // TODO: accepts a span without parentId
+  it("accepts a span without parentId", () => {
+    expect(spanSchema.safeParse(validSpan).success).toBe(true);
+    expect(spanSchema.safeParse({ ...validSpan, parentId: "span_0" }).success).toBe(true);
+  });
+
+  it("rejects an unknown status", () => {
+    expect(spanSchema.safeParse({ ...validSpan, status: "banana" }).success).toBe(false);
+  });
+
+  it("rejects a span with no runId", () => {
+    const { runId, ...noRunId } = validSpan;
+    expect(spanSchema.safeParse(noRunId).success).toBe(false);
+  });
 });
