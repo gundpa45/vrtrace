@@ -3,11 +3,10 @@ export interface ModelRequest{
         prompt:string
 }
 
-export interface ModelResponse{
-    text:string,
-    inputToken:string,
-    outputToken:string,
-
+export interface ModelResponse {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
 }
 export interface Provider{
     name:string,

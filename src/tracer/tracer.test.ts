@@ -53,8 +53,8 @@ describe("tracer", () => {
 
     expect(response.text).toBe("hi");
     expect(spans).toHaveLength(1);
-    expect(spans[0].status).toBe("success");
-    expect(spans[0].output).toBe("hi");
+    expect(spans[0]?.status).toBe("success");
+    expect(spans[0]?.output).toBe("hi");
   });
 
   it("traceModel records an error span and rethrows", async () => {
@@ -76,8 +76,8 @@ describe("tracer", () => {
     const spans = await storage.getSpans(run.id);
 
     expect(spans).toHaveLength(1);
-    expect(spans[0].status).toBe("error");
-    expect(spans[0].error).toBe("boom");
+    expect(spans[0]?.status).toBe("error");
+    expect(spans[0]?.error).toBe("boom");
   });
 
   it("endRun totals cost and marks the run success", async () => {
