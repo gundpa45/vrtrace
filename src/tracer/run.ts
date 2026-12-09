@@ -6,8 +6,8 @@ export const runSchema=z.object({
     id:z.string(),
     startAt:z.number(),
     endAt:z.number(),
-    status:z.enum(["sucess","error"]),
-    totalCostUSD:z.string()
+    status:z.enum(["success","error","running"]),
+    totalCostUSD:z.number()
     
 
 })

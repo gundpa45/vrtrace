@@ -11,5 +11,5 @@ export interface ModelResponse{
 }
 export interface Provider{
     name:string,
-    call(request:ModelRequest): Promise<Modelresponse>
+    call(request:ModelRequest): Promise<ModelResponse>
 }
