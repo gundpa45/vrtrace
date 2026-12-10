@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { MemoryStorage } from "../src/storage/memory.js";
 import { createTracer } from "../src/tracer/tracer.js";
 import { createGroqProvider } from "../src/provider/groq.js";

@@ -6,8 +6,13 @@ import type {
   ModelResponse,
 } from "../provider/type.js";
 
+export interface FallbackTarget {
+  provider: Provider;
+  model: string;
+}
+
 export function createTracer(storage: StorageAdapter) {
-  return {
+  const tracer = {
     async startRun(): Promise<Run> {
       const run: Run = {
         id: crypto.randomUUID(),
@@ -33,7 +38,7 @@ export function createTracer(storage: StorageAdapter) {
         model: request.model,
         input: request.prompt,
         startAt: Date.now(),
-        costUSD: 0, // pricing table comes in Week 2
+        costUSD: 0, // pricing table comes next
       };
 
       let response: ModelResponse;
@@ -64,6 +69,30 @@ export function createTracer(storage: StorageAdapter) {
       return response;
     },
 
+    async traceWithFallback(
+      targets: FallbackTarget[],
+      prompt: string,
+      ctx: { runId: string; parentId?: string },
+    ): Promise<ModelResponse> {
+      if (targets.length === 0) {
+        throw new Error("traceWithFallback needs at least one provider");
+      }
+
+      let lastError: unknown;
+      for (const target of targets) {
+        try {
+          return await tracer.traceModel(
+            target.provider,
+            { model: target.model, prompt },
+            ctx,
+          );
+        } catch (err) {
+          lastError = err; // traceModel already recorded the error span
+        }
+      }
+      throw lastError;
+    },
+
     async endRun(runId: string): Promise<void> {
       const run = await storage.getRun(runId);
       if (!run) throw new Error(`Run not found: ${runId}`);
@@ -75,4 +104,6 @@ export function createTracer(storage: StorageAdapter) {
       await storage.saveRun({ ...run, endAt: Date.now(), status, totalCostUSD });
     },
   };
+
+  return tracer;
 }

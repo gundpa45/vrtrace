@@ -3,6 +3,10 @@ import {ProviderError} from "./errors.js"
 
 
 export function createGroqProvider(apiKey: string): Provider {
+  if (!apiKey?.trim()) {
+    throw new Error("Groq API key is required");
+  }
+
   return {
     name: "groq",
     async call(request) {
@@ -16,6 +20,7 @@ export function createGroqProvider(apiKey: string): Provider {
           model: request.model,
           messages: [{ role: "user", content: request.prompt }],
         }),
+        ...(request.signal ? { signal: request.signal } : {}),
       });
 
         if (!res.ok) {
@@ -30,7 +35,6 @@ export function createGroqProvider(apiKey: string): Provider {
         text: data.choices[0].message.content,
         inputTokens: data.usage.prompt_tokens,
         outputTokens: data.usage.completion_tokens,
-        signal:request.signal
       };
     },
   };
