@@ -6,6 +6,7 @@ import type {
   ModelResponse,
 } from "../provider/type.js";
 
+
 export interface FallbackTarget {
   provider: Provider;
   model: string;
@@ -93,7 +94,7 @@ export function createTracer(storage: StorageAdapter) {
       throw lastError;
     },
 
-    async endRun(runId: string): Promise<void> {
+   async endRun(runId: string): Promise<void> {
       const run = await storage.getRun(runId);
       if (!run) throw new Error(`Run not found: ${runId}`);
 

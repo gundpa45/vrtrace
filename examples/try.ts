@@ -1,13 +1,15 @@
-import "dotenv/config";
 import { MemoryStorage } from "../src/storage/memory.js";
 import { createTracer } from "../src/tracer/tracer.js";
 import { createGroqProvider } from "../src/provider/groq.js";
-import process from "process";
-// import process from "process";
+import { withResilience } from "../src/resilience/resilience.js";
 
 const storage = new MemoryStorage();
 const tracer = createTracer(storage);
-const groq = createGroqProvider(process.env.GROQ_API_KEY!);
+
+const groq = withResilience(createGroqProvider(process.env.GROQ_API_KEY!), {
+  timeoutMs: 15_000,
+  retry: { maxAttempts: 3 },
+});
 
 const run = await tracer.startRun();
 
