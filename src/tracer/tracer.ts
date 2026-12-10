@@ -5,14 +5,17 @@ import type {
   ModelRequest,
   ModelResponse,
 } from "../provider/type.js";
-
+import { calculateCost, priceKey, type PricingTable } from "../cost/pricing.js";
 
 export interface FallbackTarget {
   provider: Provider;
   model: string;
 }
 
-export function createTracer(storage: StorageAdapter) {
+  export function createTracer(
+    storage: StorageAdapter,
+    options: { pricing?: PricingTable } = {},
+  ) {
   const tracer = {
     async startRun(): Promise<Run> {
       const run: Run = {
@@ -58,14 +61,20 @@ export function createTracer(storage: StorageAdapter) {
         throw err; // never swallow the failure
       }
 
+        const price = options.pricing?.[priceKey(provider.name, request.model)];
+      const costUSD = price
+        ? calculateCost(price, response.inputTokens, response.outputTokens)
+        : 0;
+
       await storage.saveSpan({
         ...base,
+        costUSD,
         output: response.text,
         endAt: Date.now(),
         inputToken: response.inputTokens,
         outputToken: response.outputTokens,
         status: "success",
-      });
+      });;
 
       return response;
     },
