@@ -12,10 +12,18 @@ export interface FallbackTarget {
   model: string;
 }
 
-  export function createTracer(
-    storage: StorageAdapter,
-    options: { pricing?: PricingTable } = {},
-  ) {
+const defaultPricing: PricingTable = {
+  "groq/openai/gpt-oss-120b": {
+    inputPerMillionUSD: 0.33,
+    outputPerMillionUSD: 0.71,
+  },
+};
+
+export function createTracer(
+  storage: StorageAdapter,
+  options: { pricing?: PricingTable } = {},
+) {
+  const pricing = { ...defaultPricing, ...options.pricing };
   const tracer = {
     async startRun(): Promise<Run> {
       const run: Run = {
@@ -42,7 +50,7 @@ export interface FallbackTarget {
         model: request.model,
         input: request.prompt,
         startAt: Date.now(),
-        costUSD: 0, // pricing table comes next
+        costUSD: 0,
       };
 
       let response: ModelResponse;
@@ -61,7 +69,7 @@ export interface FallbackTarget {
         throw err; // never swallow the failure
       }
 
-        const price = options.pricing?.[priceKey(provider.name, request.model)];
+      const price = pricing[priceKey(provider.name, request.model)];
       const costUSD = price
         ? calculateCost(price, response.inputTokens, response.outputTokens)
         : 0;
@@ -74,7 +82,7 @@ export interface FallbackTarget {
         inputToken: response.inputTokens,
         outputToken: response.outputTokens,
         status: "success",
-      });;
+      });
 
       return response;
     },
@@ -103,7 +111,7 @@ export interface FallbackTarget {
       throw lastError;
     },
 
-   async endRun(runId: string): Promise<void> {
+    async endRun(runId: string): Promise<void> {
       const run = await storage.getRun(runId);
       if (!run) throw new Error(`Run not found: ${runId}`);
 
