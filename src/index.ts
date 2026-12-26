@@ -1,15 +1,22 @@
-export { createTracer } from "./tracer/tracer.js";
-export { runSchema, type Run } from "./tracer/run.js";
+export { createTracer, type FallbackTarget } from "./tracer/tracer.js";
 export { spanSchema, type Span } from "./tracer/schema.js";
+export { runSchema, type Run } from "./tracer/run.js";
 
-export { createGeminiProvider } from "./provider/gemini.js";
-export { createGroqProvider } from "./provider/groq.js";
-export { ProviderError } from "./provider/errors.js";
-export type { Provider, ModelRequest, ModelResponse } from "./provider/type.js";
-
-export { MemoryStorage } from "./storage/memory.js";
 export type { StorageAdapter } from "./storage/adapter.js";
+export { MemoryStorage } from "./storage/memory.js";
 
-export { withRetry, isRetryable } from "./resilience/retry.js";
-export type { RetryOptions } from "./resilience/retry.js";
+export type { Provider, ModelRequest, ModelResponse } from "./provider/type.js";
+export { ProviderError } from "./provider/errors.js";
+export { createGroqProvider } from "./provider/groq.js";
+export { createGeminiProvider } from "./provider/gemini.js";
+
+export { withRetry, isRetryable, type RetryOptions } from "./resilience/retry.js";
 export { withTimeout } from "./resilience/timeout.js";
+export { withResilience, type ResilienceOptions } from "./resilience/resilience.js";
+
+export {
+  calculateCost,
+  priceKey,
+  type ModelPrice,
+  type PricingTable,
+} from "./cost/pricing.js";

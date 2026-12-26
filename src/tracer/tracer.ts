@@ -12,18 +12,11 @@ export interface FallbackTarget {
   model: string;
 }
 
-const defaultPricing: PricingTable = {
-  "groq/openai/gpt-oss-120b": {
-    inputPerMillionUSD: 0.33,
-    outputPerMillionUSD: 0.71,
-  },
-};
-
 export function createTracer(
   storage: StorageAdapter,
   options: { pricing?: PricingTable } = {},
 ) {
-  const pricing = { ...defaultPricing, ...options.pricing };
+  const pricing: PricingTable = options.pricing ?? {};
   const tracer = {
     async startRun(): Promise<Run> {
       const run: Run = {
