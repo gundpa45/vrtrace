@@ -9,12 +9,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@neon/auth": "^0.10.0",
     "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "pg": "^8.16.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "vrtrace": "file:.."
+    "vrtrace": "^0.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

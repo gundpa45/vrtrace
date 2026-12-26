@@ -1,11 +1,22 @@
 import Link from "next/link";
-import { formatCost, loadAnalytics } from "@/lib/vrtrace";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth/server";
+import { formatCost } from "@/lib/vrtrace";
+import { loadOwnedAnalytics } from "@/lib/tenant";
 import { SeedButton } from "@/components/SeedButton";
 
 export const dynamic = "force-dynamic";
 
 export default async function AnalyticsPage() {
-  const { rollup, dailyBudgetUSD, todayCostUSD } = await loadAnalytics(200);
+  const { data: session } = await auth.getSession();
+  if (!session?.user) {
+    redirect("/auth/sign-in");
+  }
+
+  const { rollup, dailyBudgetUSD, todayCostUSD } = await loadOwnedAnalytics(
+    session.user.id,
+    200,
+  );
 
   const maxDayCost = Math.max(0.000001, ...rollup.byDay.map((d) => d.costUSD));
   const maxProviderCost = Math.max(0.000001, ...rollup.byProvider.map((p) => p.costUSD));

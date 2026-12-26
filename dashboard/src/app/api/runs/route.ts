@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStorage } from "@/lib/vrtrace";
+import { auth } from "@/lib/auth/server";
+import { listOwnedRuns } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const { data: session } = await auth.getSession();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const rawLimit = req.nextUrl.searchParams.get("limit");
     let limit = 100;
@@ -42,7 +48,7 @@ export async function GET(req: NextRequest) {
       userId = rawUserId.trim();
     }
 
-    const runs = await getStorage().listRuns({
+    const runs = await listOwnedRuns(session.user.id, {
       limit,
       ...(project ? { project } : {}),
       ...(userId ? { userId } : {}),

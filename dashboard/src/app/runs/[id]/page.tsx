@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
+import { auth } from "@/lib/auth/server";
 import {
   formatCost,
   formatDuration,
   formatTimestamp,
-  getStorage,
 } from "@/lib/vrtrace";
+import { getOwnedRun, getOwnedSpans } from "@/lib/tenant";
 import { StatusBadge } from "@/components/RunsTable";
 import { TraceWaterfall } from "@/components/TraceWaterfall";
 
@@ -17,15 +18,19 @@ export default async function RunDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const { data: session } = await auth.getSession();
+  if (!session?.user) {
+    redirect("/auth/sign-in");
+  }
+
   const { id } = await params;
-  const storage = getStorage();
-  const run = await storage.getRun(id);
+  const run = await getOwnedRun(session.user.id, id);
 
   if (!run) {
     notFound();
   }
 
-  const spans = await storage.getSpans(id);
+  const spans = await getOwnedSpans(session.user.id, id);
   const totalInputTokens = spans.reduce((sum, s) => sum + s.inputToken, 0);
   const totalOutputTokens = spans.reduce((sum, s) => sum + s.outputToken, 0);
 

@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { NextConfig } from "next";
 
 const securityHeaders = [
@@ -18,8 +17,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["pg"],
   turbopack: {
-    // Allow resolving the local workspace symlink `"vrtrace": "file:.."`.
-    root: path.resolve(process.cwd(), ".."),
+    root: process.cwd(),
   },
   async headers() {
     return [

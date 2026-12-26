@@ -1,4 +1,7 @@
-import { formatCost, getStorage } from "@/lib/vrtrace";
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth/server";
+import { formatCost } from "@/lib/vrtrace";
+import { listOwnedRuns } from "@/lib/tenant";
 import { RunsTable, type StatusFilter } from "@/components/RunsTable";
 import { SeedButton } from "@/components/SeedButton";
 
@@ -16,9 +19,14 @@ export default async function HomePage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
+  const { data: session } = await auth.getSession();
+  if (!session?.user) {
+    redirect("/auth/sign-in");
+  }
+
   const { status } = await searchParams;
   const initialFilter = parseFilter(status);
-  const runs = await getStorage().listRuns({ limit: 100 });
+  const runs = await listOwnedRuns(session.user.id, { limit: 100 });
 
   const totalRuns = runs.length;
   const successCount = runs.filter((r) => r.status === "success").length;
