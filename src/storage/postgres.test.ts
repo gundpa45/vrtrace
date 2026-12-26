@@ -129,7 +129,15 @@ describe("PostgresStorage", () => {
     const store = new PostgresStorage("postgres://pooled");
     await store.saveRun(run);
     expect(poolQuery.mock.calls[0]?.[0]).toContain("ON CONFLICT (id) DO UPDATE");
-    expect(poolQuery.mock.calls[0]?.[1]).toEqual(["run_1", 1700000000000, null, "running", 0]);
+    expect(poolQuery.mock.calls[0]?.[1]).toEqual([
+      "run_1",
+      null,
+      null,
+      1700000000000,
+      null,
+      "running",
+      0,
+    ]);
 
     expect(await store.getRun("run_1")).toEqual(run);
   });
@@ -202,6 +210,30 @@ describe("PostgresStorage", () => {
     const all = await store.listRuns();
     expect(poolQuery.mock.calls[1]?.[0]).not.toContain("LIMIT");
     expect(all.map((r) => r.id)).toEqual(["r2"]);
+  });
+
+  it("filters listRuns by project and userId when specified", async () => {
+    poolQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "r_proj",
+          project: "clipforge",
+          user_id: "usr_alice",
+          start_at: "2000",
+          end_at: "2500",
+          status: "success",
+          total_cost_usd: 0.25,
+        },
+      ],
+    });
+
+    const store = new PostgresStorage("postgres://pooled");
+    const runs = await store.listRuns({ project: "clipforge", userId: "usr_alice", limit: 5 });
+    expect(poolQuery.mock.calls[0]?.[0]).toContain("WHERE project = $1 AND user_id = $2");
+    expect(poolQuery.mock.calls[0]?.[0]).toContain("LIMIT $3");
+    expect(poolQuery.mock.calls[0]?.[1]).toEqual(["clipforge", "usr_alice", 5]);
+    expect(runs[0]?.project).toBe("clipforge");
+    expect(runs[0]?.userId).toBe("usr_alice");
   });
 
   it("closes the underlying pool", async () => {

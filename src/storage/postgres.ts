@@ -6,12 +6,18 @@ import { spanSchema, type Span } from "../tracer/schema.js";
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
+  project TEXT,
+  user_id TEXT,
   start_at BIGINT NOT NULL,
   end_at BIGINT,
   status TEXT NOT NULL,
   total_cost_usd DOUBLE PRECISION NOT NULL
 );
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS project TEXT;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS user_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_runs_start_at ON runs (start_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_project ON runs (project, start_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_user_id ON runs (user_id, start_at DESC);
 CREATE TABLE IF NOT EXISTS spans (
   id TEXT PRIMARY KEY,
   run_id TEXT NOT NULL,
@@ -34,6 +40,8 @@ CREATE INDEX IF NOT EXISTS idx_spans_run ON spans (run_id, start_at);
 
 type RunRow = {
   id: string;
+  project: string | null;
+  user_id: string | null;
   start_at: string | number;
   end_at: string | number | null;
   status: string;
@@ -65,6 +73,8 @@ const toJson = (value: unknown): string | null =>
 const parseRunRow = (row: RunRow): Run =>
   runSchema.parse({
     id: row.id,
+    project: row.project ?? undefined,
+    userId: row.user_id ?? undefined,
     startAt: Number(row.start_at),
     endAt: row.end_at === null ? undefined : Number(row.end_at),
     status: row.status,
@@ -122,14 +132,24 @@ export class PostgresStorage implements StorageAdapter {
 
   async saveRun(run: Run): Promise<void> {
     await this.pool.query(
-      `INSERT INTO runs (id, start_at, end_at, status, total_cost_usd)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO runs (id, project, user_id, start_at, end_at, status, total_cost_usd)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (id) DO UPDATE SET
+         project = EXCLUDED.project,
+         user_id = EXCLUDED.user_id,
          start_at = EXCLUDED.start_at,
          end_at = EXCLUDED.end_at,
          status = EXCLUDED.status,
          total_cost_usd = EXCLUDED.total_cost_usd`,
-      [run.id, run.startAt, run.endAt ?? null, run.status, run.totalCostUSD],
+      [
+        run.id,
+        run.project ?? null,
+        run.userId ?? null,
+        run.startAt,
+        run.endAt ?? null,
+        run.status,
+        run.totalCostUSD,
+      ],
     );
   }
 
@@ -176,7 +196,7 @@ export class PostgresStorage implements StorageAdapter {
 
   async getRun(id: string): Promise<Run | undefined> {
     const result = await this.pool.query<RunRow>(
-      `SELECT id, start_at, end_at, status, total_cost_usd
+      `SELECT id, project, user_id, start_at, end_at, status, total_cost_usd
        FROM runs
        WHERE id = $1`,
       [id],
@@ -198,24 +218,38 @@ export class PostgresStorage implements StorageAdapter {
   }
 
   async listRuns(options?: ListRunsOptions): Promise<Run[]> {
+    const rawLimit = options?.limit;
     const limit =
-      options?.limit === undefined ? undefined : Math.max(0, Math.floor(options.limit));
+      rawLimit === undefined || !Number.isFinite(rawLimit)
+        ? undefined
+        : Math.max(0, Math.floor(rawLimit));
     if (limit === 0) return [];
 
-    const result =
-      limit === undefined
-        ? await this.pool.query<RunRow>(
-            `SELECT id, start_at, end_at, status, total_cost_usd
-             FROM runs
-             ORDER BY start_at DESC`,
-          )
-        : await this.pool.query<RunRow>(
-            `SELECT id, start_at, end_at, status, total_cost_usd
-             FROM runs
-             ORDER BY start_at DESC
-             LIMIT $1`,
-            [limit],
-          );
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (options?.project !== undefined) {
+      params.push(options.project);
+      clauses.push(`project = $${params.length}`);
+    }
+    if (options?.userId !== undefined) {
+      params.push(options.userId);
+      clauses.push(`user_id = $${params.length}`);
+    }
+
+    const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+    let limitSql = "";
+    if (limit !== undefined) {
+      params.push(limit);
+      limitSql = ` LIMIT $${params.length}`;
+    }
+
+    const result = await this.pool.query<RunRow>(
+      `SELECT id, project, user_id, start_at, end_at, status, total_cost_usd
+       FROM runs${where}
+       ORDER BY start_at DESC${limitSql}`,
+      params,
+    );
 
     return result.rows.map(parseRunRow);
   }

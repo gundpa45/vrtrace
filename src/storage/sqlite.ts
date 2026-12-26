@@ -6,6 +6,8 @@ import { spanSchema, type Span } from "../tracer/schema.js";
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
+  project TEXT,
+  user_id TEXT,
   start_at REAL NOT NULL,
   end_at REAL,
   status TEXT NOT NULL,
@@ -34,6 +36,8 @@ CREATE INDEX IF NOT EXISTS idx_spans_run ON spans (run_id, start_at);
 
 type RunRow = {
   id: string;
+  project: string | null;
+  user_id: string | null;
   start_at: number;
   end_at: number | null;
   status: string;
@@ -71,15 +75,33 @@ export class SqliteStorage implements StorageAdapter {
   constructor(path: string = ":memory:") {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    // Safe additive migrations for SQLite files created before project/user_id existed.
+    const cols = this.db.prepare("PRAGMA table_info(runs)").all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === "project")) {
+      this.db.exec("ALTER TABLE runs ADD COLUMN project TEXT");
+    }
+    if (!cols.some((c) => c.name === "user_id")) {
+      this.db.exec("ALTER TABLE runs ADD COLUMN user_id TEXT");
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_runs_project ON runs (project, start_at DESC)");
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_runs_user_id ON runs (user_id, start_at DESC)");
   }
 
   async saveRun(run: Run): Promise<void> {
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO runs (id, start_at, end_at, status, total_cost_usd)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO runs (id, project, user_id, start_at, end_at, status, total_cost_usd)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(run.id, run.startAt, run.endAt ?? null, run.status, run.totalCostUSD);
+      .run(
+        run.id,
+        run.project ?? null,
+        run.userId ?? null,
+        run.startAt,
+        run.endAt ?? null,
+        run.status,
+        run.totalCostUSD,
+      );
   }
 
   async saveSpan(span: Span): Promise<void> {
@@ -111,12 +133,16 @@ export class SqliteStorage implements StorageAdapter {
 
   async getRun(id: string): Promise<Run | undefined> {
     const row = this.db
-      .prepare("SELECT * FROM runs WHERE id = ?")
+      .prepare(
+        "SELECT id, project, user_id, start_at, end_at, status, total_cost_usd FROM runs WHERE id = ?",
+      )
       .get(id) as unknown as RunRow | undefined;
     if (!row) return undefined;
 
     return runSchema.parse({
       id: row.id,
+      project: row.project ?? undefined,
+      userId: row.user_id ?? undefined,
       startAt: row.start_at,
       endAt: row.end_at ?? undefined,
       status: row.status,
@@ -126,7 +152,9 @@ export class SqliteStorage implements StorageAdapter {
 
   async getSpans(runId: string): Promise<Span[]> {
     const rows = this.db
-      .prepare("SELECT * FROM spans WHERE run_id = ? ORDER BY start_at ASC")
+      .prepare(
+        "SELECT id, run_id, parent_id, kind, provider, model, input, output, start_at, end_at, input_token, output_token, cost_usd, status, error FROM spans WHERE run_id = ? ORDER BY start_at ASC",
+      )
       .all(runId) as unknown as SpanRow[];
 
     return rows.map((row) =>
@@ -151,27 +179,38 @@ export class SqliteStorage implements StorageAdapter {
   }
 
   async listRuns(options?: ListRunsOptions): Promise<Run[]> {
+    const rawLimit = options?.limit;
     const limit =
-      options?.limit === undefined ? undefined : Math.max(0, Math.floor(options.limit));
+      rawLimit === undefined || !Number.isFinite(rawLimit)
+        ? undefined
+        : Math.max(0, Math.floor(rawLimit));
     if (limit === 0) return [];
 
-    const rows = (
-      limit === undefined
-        ? this.db
-            .prepare(
-              "SELECT id, start_at, end_at, status, total_cost_usd FROM runs ORDER BY start_at DESC",
-            )
-            .all()
-        : this.db
-            .prepare(
-              "SELECT id, start_at, end_at, status, total_cost_usd FROM runs ORDER BY start_at DESC LIMIT ?",
-            )
-            .all(limit)
-    ) as unknown as RunRow[];
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (options?.project !== undefined) {
+      clauses.push("project = ?");
+      params.push(options.project);
+    }
+    if (options?.userId !== undefined) {
+      clauses.push("user_id = ?");
+      params.push(options.userId);
+    }
+    const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
+    const limitSql = limit !== undefined ? " LIMIT ?" : "";
+    if (limit !== undefined) params.push(limit);
+
+    const rows = this.db
+      .prepare(
+        `SELECT id, project, user_id, start_at, end_at, status, total_cost_usd FROM runs${where} ORDER BY start_at DESC${limitSql}`,
+      )
+      .all(...params) as unknown as RunRow[];
 
     return rows.map((row) =>
       runSchema.parse({
         id: row.id,
+        project: row.project ?? undefined,
+        userId: row.user_id ?? undefined,
         startAt: row.start_at,
         endAt: row.end_at ?? undefined,
         status: row.status,

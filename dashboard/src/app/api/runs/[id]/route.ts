@@ -8,13 +8,21 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
-  const storage = getStorage();
-  const run = await storage.getRun(id);
-
-  if (!run) {
-    return NextResponse.json({ error: "Run not found" }, { status: 404 });
+  if (!id || id.length > 128 || /[\u0000-\u001f\u007f]/.test(id)) {
+    return NextResponse.json({ error: "Invalid run id" }, { status: 400 });
   }
 
-  const spans = await storage.getSpans(id);
-  return NextResponse.json({ run, spans });
+  try {
+    const storage = getStorage();
+    const run = await storage.getRun(id);
+
+    if (!run) {
+      return NextResponse.json({ error: "Run not found" }, { status: 404 });
+    }
+
+    const spans = await storage.getSpans(id);
+    return NextResponse.json({ run, spans });
+  } catch {
+    return NextResponse.json({ error: "Failed to load run" }, { status: 500 });
+  }
 }

@@ -3,6 +3,8 @@ import type { Span } from "../tracer/schema.js";
 
 export interface ListRunsOptions {
   limit?: number;
+  project?: string;
+  userId?: string;
 }
 
 export interface StorageAdapter {

@@ -6,7 +6,7 @@ VRTrace is a TypeScript library that wraps your LLM calls so you can see what yo
 
 > VR is "we are" in Hindi: we trace it together.
 
-> **v0.2 is live in development.** Tracer (model + tool spans), resilience, cost tracking, Memory/SQLite/Postgres storage, and the Next.js dashboard are working and tested. Eval runner and budgets/alerts are planned next.
+> **v0.3** includes model & tool tracing, Groq/Gemini/Anthropic providers, resilience (retries, jitter/caps, timeouts, AbortSignal composition, fallback), cost roll-ups, budgets & alerts, eval runner & regression diffing, Memory/SQLite/Neon Postgres storage, and the Next.js dashboard.
 
 ## Install
 
@@ -23,9 +23,11 @@ Requires Node 22.13 or newer. ESM only.
 | **Tracer** | Ready | Records every model call as a span (input, output, latency, tokens, cost). Spans nest under a run. |
 | **Resilience** | Ready | Retries with backoff, per-attempt timeouts, and fallback to another provider. |
 | **Cost tracker** | Ready | Computes the cost of each span from a pricing table you supply, and totals it per run. |
-| **Storage** | Ready | In-memory, SQLite (`vrtrace/sqlite`), and Neon/Postgres (`vrtrace/postgres`), with `listRuns()`. |
-| **Dashboard** | Ready | Next.js trace inspector in `dashboard/` showing runs, waterfall, tokens, errors, and costs. |
-| **Eval runner** | Planned | Run test cases against your agent and compare versions to catch regressions. |
+| **Providers** | Ready | Groq, Gemini (live-verified), and Anthropic (Claude) with model-name validation and error-body truncation. |
+| **Storage** | Ready | In-memory, SQLite (`vrtrace/sqlite`), and Neon/Postgres (`vrtrace/postgres`), with `listRuns({ limit, project, userId })`. |
+| **Budgets & roll-ups** | Ready | `BudgetPolicy` (`warn`/`block` run, daily, and per-user daily limits) and `computeCostRollup()` by day, project, user, provider, and model. |
+| **Eval runner** | Ready | `runEval()` + `compareEvals()` with built-in scorers (`exactMatch`, `includesAll`, `regexMatch`, `jsonValid`, `maxCost`, `maxLatency`). |
+| **Dashboard** | Ready | ElevenLabs-inspired Next.js UI in `dashboard/` with runs list, trace waterfall, analytics charts, daily budget meter, and CSP/security headers. |
 
 ## Quick start
 
@@ -149,10 +151,61 @@ const logs = await tracer.traceTool(
 );
 ```
 
+## Claude (Anthropic), budgets, roll-ups, and evals
+
+```ts
+import {
+  createAnthropicProvider,
+  createTracer,
+  computeCostRollup,
+  runEval,
+  compareEvals,
+  exactMatch,
+} from "vrtrace";
+
+const claude = createAnthropicProvider(process.env.ANTHROPIC_API_KEY!, {
+  maxTokens: 1024,
+});
+
+const tracer = createTracer(storage, {
+  pricing: {
+    "anthropic/claude-sonnet-4-5": { inputPerMillionUSD: 3, outputPerMillionUSD: 15 },
+  },
+  budget: {
+    maxRunCostUSD: 0.05,
+    maxDailyCostUSD: 2.0,
+    mode: "block",
+    onAlert: (alert) => console.warn(alert.message),
+  },
+});
+
+const run = await tracer.startRun({ project: "clipforge", userId: "usr_alice" });
+await tracer.traceModel(claude, { model: "claude-sonnet-4-5", prompt: "Hi" }, { runId: run.id });
+await tracer.endRun(run.id);
+
+const rollup = computeCostRollup(
+  await storage.listRuns(),
+  await storage.getSpans(run.id),
+);
+
+const baseline = await runEval({
+  storage,
+  provider: claude,
+  model: "claude-sonnet-4-5",
+  cases: [{ id: "greeting", prompt: "Reply OK", expected: "OK" }],
+  scorers: [exactMatch()],
+});
+```
+
+## Dashboard security env flags
+
+- `DAILY_BUDGET_USD` — optional daily UTC spend limit displayed on `/analytics`.
+- `VRTRACE_DISABLE_SEED=true` — disables `POST /api/seed` in public/production deployments.
+
 ## Known limitations
 
+- The Anthropic provider is unit-tested against mocked responses (live API verification pending).
 - A model missing from the pricing table is recorded with cost 0.
-- No budgets or alerts yet.
 - ESM only. No CommonJS build.
 
 ## Project structure
@@ -161,11 +214,13 @@ const logs = await tracer.traceTool(
 src/
   index.ts        public entry point
   tracer/         schemas, model/tool tracing, fallback
-  provider/       Groq and Gemini, plus the provider interface
-  resilience/     retries, timeouts, fallback wrapper
-  cost/           pricing table and cost calculation
+  provider/       Groq, Gemini, Anthropic, and safety guards
+  resilience/     retries (with cap/jitter), timeouts, AbortSignal.any wrapper
+  cost/           pricing table, budgets/alerts, and cost roll-ups
+  eval/           eval runner, scorers, and regression comparison
   storage/        adapter interface, in-memory, SQLite, and Postgres
-dashboard/        Next.js dashboard reading from Neon Postgres
+dashboard/        Next.js dashboard (runs, waterfall, cost analytics)
+demo-app/         Live AI assistant app ("Pulse AI") wired with VRTrace
 ```
 
 ## Development
@@ -182,15 +237,15 @@ npm run build
 ## Roadmap
 
 - [x] Schemas, tracer, and storage adapter
-- [x] In-memory, SQLite, and Neon Postgres storage (`listRuns()`)
-- [x] Groq and Gemini providers (Gemini live-verified)
+- [x] In-memory, SQLite, and Neon Postgres storage (`listRuns({ limit, project })`)
+- [x] Groq, Gemini (live-verified), and Anthropic providers
 - [x] Retries, timeouts, and provider fallback
-- [x] Cost tracking
+- [x] Cost tracking, roll-ups, and budgets/alerts
 - [x] Tool span tracing (`traceTool()`)
-- [x] Published to npm (v0.1)
-- [x] Dashboard
-- [ ] Eval runner and regression comparison
-- [ ] Budgets and alerts
+- [x] Eval runner and regression comparison
+- [x] Published to npm (`v0.1`, `v0.2`)
+- [x] Dashboard with trace waterfall and cost analytics
+- [ ] Live-verify Anthropic provider
 - [ ] Used in a real project (ClipForge or Velo)
 
 ## Contributing

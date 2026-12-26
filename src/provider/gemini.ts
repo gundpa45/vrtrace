@@ -1,5 +1,9 @@
 import type { Provider } from "./type.js";
-import { ProviderError } from "./errors.js";
+import {
+  ProviderError,
+  assertSafeModelName,
+  truncateErrorBody,
+} from "./errors.js";
 
 export function createGeminiProvider(apiKey: string): Provider {
   if (!apiKey?.trim()) {
@@ -9,8 +13,10 @@ export function createGeminiProvider(apiKey: string): Provider {
   return {
     name: "gemini",
     async call(request) {
+      assertSafeModelName(request.model, { allowSlash: false });
+
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${request.model}:generateContent`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(request.model)}:generateContent`,
         {
           method: "POST",
           headers: {
@@ -27,7 +33,7 @@ export function createGeminiProvider(apiKey: string): Provider {
       if (!res.ok) {
         throw new ProviderError(
           res.status,
-          `Gemini request failed (${res.status}): ${await res.text()}`,
+          `Gemini request failed (${res.status}): ${truncateErrorBody(await res.text())}`,
         );
       }
 

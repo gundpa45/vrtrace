@@ -76,7 +76,10 @@ export function RunsTable({
     const q = query.trim().toLowerCase();
     return runs.filter((run) => {
       if (filter !== "all" && run.status !== filter) return false;
-      if (q && !run.id.toLowerCase().includes(q)) return false;
+      if (q) {
+        const hay = `${run.id} ${run.project ?? ""} ${run.userId ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
   }, [runs, filter, query]);
@@ -113,7 +116,7 @@ export function RunsTable({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search run ID..."
+            placeholder="Search ID, project, or user..."
             className="w-full rounded-full border border-zinc-200 bg-[#fafafa] py-1.5 pr-3.5 pl-8.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none transition focus:border-zinc-400 focus:bg-white"
           />
         </div>
@@ -126,6 +129,8 @@ export function RunsTable({
             <thead>
               <tr className="border-b border-zinc-200/80 bg-[#fafafa] text-[11px] font-medium tracking-[0.03em] text-zinc-500 uppercase">
                 <th className="px-5 py-3">Run ID</th>
+                <th className="px-5 py-3">Project</th>
+                <th className="px-5 py-3">User</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3">Started</th>
                 <th className="px-5 py-3 text-right">Duration</th>
@@ -136,7 +141,7 @@ export function RunsTable({
             <tbody className="divide-y divide-zinc-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-xs text-zinc-500">
+                  <td colSpan={8} className="px-5 py-12 text-center text-xs text-zinc-500">
                     No runs match your current filter.
                   </td>
                 </tr>
@@ -150,6 +155,14 @@ export function RunsTable({
                       >
                         {run.id}
                       </Link>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex rounded-full bg-[#f4f4f5] px-2 py-0.5 font-mono text-[11px] text-zinc-700">
+                        {run.project ?? "default"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-zinc-600">
+                      {run.userId ?? "anonymous"}
                     </td>
                     <td className="px-5 py-3.5">
                       <StatusBadge status={run.status} />

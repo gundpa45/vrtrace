@@ -117,4 +117,16 @@ describe("SqliteStorage", () => {
     expect(await store.listRuns({ limit: 0 })).toEqual([]);
     store.close();
   });
+
+  it("persists and filters runs by project and userId", async () => {
+    const store = new SqliteStorage();
+    await store.saveRun({ ...run, id: "r1", project: "clipforge", userId: "usr_alice", startAt: 1000 });
+    await store.saveRun({ ...run, id: "r2", project: "velo", userId: "usr_bob", startAt: 2000 });
+
+    expect((await store.getRun("r1"))?.project).toBe("clipforge");
+    expect((await store.getRun("r1"))?.userId).toBe("usr_alice");
+    expect((await store.listRuns({ project: "clipforge" })).map((r) => r.id)).toEqual(["r1"]);
+    expect((await store.listRuns({ userId: "usr_bob" })).map((r) => r.id)).toEqual(["r2"]);
+    store.close();
+  });
 });

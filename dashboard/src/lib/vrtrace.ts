@@ -1,4 +1,5 @@
 import { PostgresStorage } from "vrtrace/postgres";
+import { computeCostRollup, type CostRollup } from "vrtrace";
 
 const globalForStorage = globalThis as typeof globalThis & {
   __vrtracePostgres?: PostgresStorage;
@@ -13,6 +14,28 @@ export function getStorage(): PostgresStorage {
     globalForStorage.__vrtracePostgres = new PostgresStorage(connectionString);
   }
   return globalForStorage.__vrtracePostgres;
+}
+
+export async function loadAnalytics(limit = 200): Promise<{
+  rollup: CostRollup;
+  dailyBudgetUSD: number | null;
+  todayCostUSD: number;
+}> {
+  const storage = getStorage();
+  const runs = await storage.listRuns({ limit });
+  const spanGroups = await Promise.all(runs.map((run) => storage.getSpans(run.id)));
+  const spans = spanGroups.flat();
+  const rollup = computeCostRollup(runs, spans);
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayCostUSD = rollup.byDay.find((d) => d.date === todayKey)?.costUSD ?? 0;
+
+  const rawBudget = process.env.DAILY_BUDGET_USD;
+  const parsedBudget = rawBudget !== undefined && rawBudget.trim() !== "" ? Number(rawBudget) : NaN;
+  const dailyBudgetUSD =
+    Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : null;
+
+  return { rollup, dailyBudgetUSD, todayCostUSD };
 }
 
 export function formatCost(costUSD: number): string {

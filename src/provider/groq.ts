@@ -1,6 +1,9 @@
 import type { Provider } from "./type.js";
-import {ProviderError} from "./errors.js" 
-
+import {
+  ProviderError,
+  assertSafeModelName,
+  truncateErrorBody,
+} from "./errors.js";
 
 export function createGroqProvider(apiKey: string): Provider {
   if (!apiKey?.trim()) {
@@ -10,6 +13,8 @@ export function createGroqProvider(apiKey: string): Provider {
   return {
     name: "groq",
     async call(request) {
+      assertSafeModelName(request.model, { allowSlash: true });
+
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -23,10 +28,10 @@ export function createGroqProvider(apiKey: string): Provider {
         ...(request.signal ? { signal: request.signal } : {}),
       });
 
-        if (!res.ok) {
+      if (!res.ok) {
         throw new ProviderError(
           res.status,
-          `Groq request failed (${res.status}): ${await res.text()}`,
+          `Groq request failed (${res.status}): ${truncateErrorBody(await res.text())}`,
         );
       }
       const data = await res.json();

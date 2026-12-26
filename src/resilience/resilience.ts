@@ -17,7 +17,16 @@ export function withResilience(
     name: provider.name,
     call: (request) =>
       withRetry(
-        () => withTimeout((signal) => provider.call({ ...request, signal }), timeoutMs),
+        () =>
+          withTimeout(
+            (timeoutSignal) => {
+              const signal = request.signal
+                ? AbortSignal.any([request.signal, timeoutSignal])
+                : timeoutSignal;
+              return provider.call({ ...request, signal });
+            },
+            timeoutMs,
+          ),
         retry,
       ),
   };

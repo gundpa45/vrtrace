@@ -40,4 +40,19 @@ describe("withResilience", () => {
 
     expect(call.mock.calls[0]![0].signal).toBeInstanceOf(AbortSignal);
   });
+
+  it("propagates caller abort signals without discarding timeout", async () => {
+    let seen: AbortSignal | undefined;
+    const call = vi.fn(async (req: ModelRequest) => {
+      seen = req.signal;
+      return reply;
+    });
+    const controller = new AbortController();
+    controller.abort();
+
+    const p = withResilience({ name: "x", call }, { timeoutMs: 1000, retry: { maxAttempts: 1 } });
+    await p.call({ model: "m", prompt: "hi", signal: controller.signal });
+
+    expect(seen?.aborted).toBe(true);
+  });
 });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { AlertCircle, CheckCircle2, Database, Layers } from "lucide-react";
+import { AlertCircle, BarChart3, CheckCircle2, Database, Layers } from "lucide-react";
 import "./globals.css";
 
 const inter = Inter({
@@ -51,7 +51,7 @@ export default function RootLayout({
                   <span className="text-[15px] font-semibold tracking-tight text-[#0b0b0f]">
                     VRTrace
                   </span>
-                  <span className="text-[11px] font-medium text-zinc-400">v0.2</span>
+                  <span className="text-[11px] font-medium text-zinc-400">v0.3</span>
                 </div>
               </Link>
 
@@ -81,6 +81,13 @@ export default function RootLayout({
                     <AlertCircle className="h-4 w-4 text-zinc-500" />
                     <span>Errors</span>
                   </Link>
+                  <Link
+                    href="/analytics"
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-zinc-600 transition hover:bg-zinc-200/60 hover:text-zinc-900"
+                  >
+                    <BarChart3 className="h-4 w-4 text-zinc-500" />
+                    <span>Cost &amp; Analytics</span>
+                  </Link>
                 </nav>
               </div>
             </div>
@@ -109,9 +116,17 @@ export default function RootLayout({
                   VRTrace
                 </span>
               </Link>
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Neon
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/analytics"
+                  className="rounded-full border border-zinc-200 px-2.5 py-1 text-[11px] font-medium text-zinc-700"
+                >
+                  Analytics
+                </Link>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-700">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Neon
+                </div>
               </div>
             </header>
 

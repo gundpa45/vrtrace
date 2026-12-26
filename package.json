@@ -1,6 +1,6 @@
 {
   "name": "vrtrace",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A black box recorder for AI agents: tracing, retries, fallback, and cost tracking.",
   "license": "MIT",
   "type": "module",

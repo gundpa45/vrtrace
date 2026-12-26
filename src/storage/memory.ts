@@ -25,8 +25,17 @@ export class MemoryStorage implements StorageAdapter {
   }
 
   async listRuns(options?: ListRunsOptions) {
-    const sorted = [...this.runs.values()].sort((a, b) => b.startAt - a.startAt);
-    if (options?.limit === undefined) return sorted;
+    let filtered = [...this.runs.values()];
+    if (options?.project !== undefined) {
+      filtered = filtered.filter((r) => r.project === options.project);
+    }
+    if (options?.userId !== undefined) {
+      filtered = filtered.filter((r) => r.userId === options.userId);
+    }
+    const sorted = filtered.sort((a, b) => b.startAt - a.startAt);
+    if (options?.limit === undefined || !Number.isFinite(options.limit)) {
+      return sorted;
+    }
     return sorted.slice(0, Math.max(0, Math.floor(options.limit)));
   }
 }

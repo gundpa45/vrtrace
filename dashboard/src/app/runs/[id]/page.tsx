@@ -49,7 +49,9 @@ export default async function RunDetailPage({
               <StatusBadge status={run.status} />
             </div>
             <p className="mt-1 text-xs text-zinc-500">
-              Started {formatTimestamp(run.startAt)}
+              Started {formatTimestamp(run.startAt)} · Project{" "}
+              <span className="font-mono text-zinc-700">{run.project ?? "default"}</span> · User{" "}
+              <span className="font-mono text-zinc-700">{run.userId ?? "anonymous"}</span>
             </p>
           </div>
         </div>

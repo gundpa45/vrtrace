@@ -6,21 +6,153 @@ import type {
   ModelResponse,
 } from "../provider/type.js";
 import { calculateCost, priceKey, type PricingTable } from "../cost/pricing.js";
+import {
+  BudgetExceededError,
+  buildBudgetAlert,
+  utcDayStart,
+  validateBudgetPolicy,
+  type BudgetPolicy,
+} from "../cost/budget.js";
 
 export interface FallbackTarget {
   provider: Provider;
   model: string;
 }
 
+export interface TracerOptions {
+  pricing?: PricingTable;
+  budget?: BudgetPolicy;
+}
+
+export interface StartRunOptions {
+  project?: string;
+  userId?: string;
+}
+
 export function createTracer(
   storage: StorageAdapter,
-  options: { pricing?: PricingTable } = {},
+  options: TracerOptions = {},
 ) {
   const pricing: PricingTable = options.pricing ?? {};
+  const budget = options.budget;
+  if (budget) {
+    validateBudgetPolicy(budget);
+  }
+
+  async function computeCurrentSpend(runId: string): Promise<{
+    runCostUSD: number;
+    dailyCostUSD: number;
+    userDailyCostUSD: number;
+    userId?: string;
+  }> {
+    const runSpans = await storage.getSpans(runId);
+    const runCostUSD = runSpans.reduce((sum, s) => sum + s.costUSD, 0);
+    const currentRun = await storage.getRun(runId);
+    const userId = currentRun?.userId;
+
+    let dailyCostUSD = runCostUSD;
+    let userDailyCostUSD = runCostUSD;
+
+    const needsDaily =
+      budget?.maxDailyCostUSD !== undefined ||
+      (budget?.maxUserDailyCostUSD !== undefined && userId !== undefined);
+
+    if (needsDaily) {
+      const todayStart = utcDayStart(Date.now());
+      const runs = await storage.listRuns();
+      let otherDailyCost = 0;
+      let otherUserDailyCost = 0;
+
+      for (const r of runs) {
+        if (r.id === runId || r.startAt < todayStart) continue;
+        let cost = r.totalCostUSD;
+        // Include ended runs' totalCostUSD; active running runs sum their spans live.
+        if (r.status === "running") {
+          const otherSpans = await storage.getSpans(r.id);
+          cost = otherSpans.reduce((sum, s) => sum + s.costUSD, 0);
+        }
+        otherDailyCost += cost;
+        if (userId !== undefined && r.userId === userId) {
+          otherUserDailyCost += cost;
+        }
+      }
+      dailyCostUSD = otherDailyCost + runCostUSD;
+      userDailyCostUSD = otherUserDailyCost + runCostUSD;
+    }
+
+    return {
+      runCostUSD,
+      dailyCostUSD,
+      userDailyCostUSD,
+      ...(userId ? { userId } : {}),
+    };
+  }
+
+  async function checkBudget(runId: string, phase: "before" | "after"): Promise<void> {
+    if (!budget) return;
+    if (
+      budget.maxRunCostUSD === undefined &&
+      budget.maxDailyCostUSD === undefined &&
+      budget.maxUserDailyCostUSD === undefined
+    ) {
+      return;
+    }
+
+    const mode = budget.mode ?? "warn";
+    if (phase === "before" && mode !== "block") return;
+
+    const { runCostUSD, dailyCostUSD, userDailyCostUSD, userId } =
+      await computeCurrentSpend(runId);
+
+    if (budget.maxRunCostUSD !== undefined && runCostUSD >= budget.maxRunCostUSD) {
+      const alert = buildBudgetAlert("run", mode, budget.maxRunCostUSD, runCostUSD, runId, userId);
+      await budget.onAlert?.(alert);
+      if (phase === "before" && mode === "block") {
+        throw new BudgetExceededError(alert);
+      }
+    }
+
+    if (budget.maxDailyCostUSD !== undefined && dailyCostUSD >= budget.maxDailyCostUSD) {
+      const alert = buildBudgetAlert(
+        "daily",
+        mode,
+        budget.maxDailyCostUSD,
+        dailyCostUSD,
+        runId,
+        userId,
+      );
+      await budget.onAlert?.(alert);
+      if (phase === "before" && mode === "block") {
+        throw new BudgetExceededError(alert);
+      }
+    }
+
+    if (
+      budget.maxUserDailyCostUSD !== undefined &&
+      userId !== undefined &&
+      userDailyCostUSD >= budget.maxUserDailyCostUSD
+    ) {
+      const alert = buildBudgetAlert(
+        "user_daily",
+        mode,
+        budget.maxUserDailyCostUSD,
+        userDailyCostUSD,
+        runId,
+        userId,
+      );
+      await budget.onAlert?.(alert);
+      if (phase === "before" && mode === "block") {
+        throw new BudgetExceededError(alert);
+      }
+    }
+  }
+
   const tracer = {
-    async startRun(): Promise<Run> {
+    async startRun(runOptions?: StartRunOptions): Promise<Run> {
       const run: Run = {
         id: crypto.randomUUID(),
+        ...(runOptions?.project ? { project: runOptions.project } : {}),
+        ...(runOptions?.userId ? { userId: runOptions.userId } : {}),
         startAt: Date.now(),
         status: "running",
         totalCostUSD: 0,
@@ -34,6 +166,8 @@ export function createTracer(
       request: ModelRequest,
       ctx: { runId: string; parentId?: string },
     ): Promise<ModelResponse> {
+      await checkBudget(ctx.runId, "before");
+
       const base = {
         id: crypto.randomUUID(),
         runId: ctx.runId,
@@ -76,6 +210,8 @@ export function createTracer(
         outputToken: response.outputTokens,
         status: "success",
       });
+
+      await checkBudget(ctx.runId, "after");
 
       return response;
     },
@@ -142,6 +278,7 @@ export function createTracer(
             ctx,
           );
         } catch (err) {
+          if (err instanceof BudgetExceededError) throw err;
           lastError = err; // traceModel already recorded the error span
         }
       }

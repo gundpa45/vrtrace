@@ -74,4 +74,13 @@ it("lists runs newest first and respects limit", async () => {
   expect((await store.listRuns({ limit: 2 })).map((r) => r.id)).toEqual(["r3", "r2"]);
   expect(await store.listRuns({ limit: 0 })).toEqual([]);
 });
+
+it("filters runs by project and userId", async () => {
+  const store = new MemoryStorage();
+  await store.saveRun({ ...run, id: "r1", project: "clipforge", userId: "usr_alice", startAt: 1000 });
+  await store.saveRun({ ...run, id: "r2", project: "velo", userId: "usr_bob", startAt: 2000 });
+
+  expect((await store.listRuns({ project: "velo" })).map((r) => r.id)).toEqual(["r2"]);
+  expect((await store.listRuns({ userId: "usr_alice" })).map((r) => r.id)).toEqual(["r1"]);
+});
 });
