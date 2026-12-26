@@ -6,7 +6,7 @@ VRTrace is a TypeScript library that wraps your LLM calls so you can see what yo
 
 > VR is "we are" in Hindi: we trace it together.
 
-> **v0.1 is an early release.** The tracer, resilience layer, cost tracking, and storage work and are tested. The eval runner and the dashboard are planned for later versions.
+> **v0.2 is live in development.** Tracer (model + tool spans), resilience, cost tracking, Memory/SQLite/Postgres storage, and the Next.js dashboard are working and tested. Eval runner and budgets/alerts are planned next.
 
 ## Install
 
@@ -23,9 +23,9 @@ Requires Node 22.13 or newer. ESM only.
 | **Tracer** | Ready | Records every model call as a span (input, output, latency, tokens, cost). Spans nest under a run. |
 | **Resilience** | Ready | Retries with backoff, per-attempt timeouts, and fallback to another provider. |
 | **Cost tracker** | Ready | Computes the cost of each span from a pricing table you supply, and totals it per run. |
-| **Storage** | Ready | In-memory by default, SQLite for data that survives a restart. |
+| **Storage** | Ready | In-memory, SQLite (`vrtrace/sqlite`), and Neon/Postgres (`vrtrace/postgres`), with `listRuns()`. |
+| **Dashboard** | Ready | Next.js trace inspector in `dashboard/` showing runs, waterfall, tokens, errors, and costs. |
 | **Eval runner** | Planned | Run test cases against your agent and compare versions to catch regressions. |
-| **Dashboard** | Planned | A small web app to browse runs, costs, and results. |
 
 ## Quick start
 
@@ -83,6 +83,24 @@ const storage = new SqliteStorage("./vrtrace.db");
 
 This uses the SQLite module built into Node. It is still marked experimental in some Node versions, so you may see a warning when it loads. Add `*.db` to your `.gitignore`.
 
+## Use Postgres (Neon)
+
+Install the optional `pg` driver, then import from `vrtrace/postgres`:
+
+```bash
+npm install pg
+```
+
+```ts
+import { PostgresStorage } from "vrtrace/postgres";
+
+// Pooled DATABASE_URL for normal app queries
+const storage = new PostgresStorage(process.env.DATABASE_URL!);
+
+// Direct/unpooled DATABASE_URL_UNPOOLED for schema migrations
+await storage.migrate(process.env.DATABASE_URL_UNPOOLED);
+```
+
 ## Fall back to another provider
 
 ```ts
@@ -120,9 +138,19 @@ const myProvider: Provider = {
 
 Throw `ProviderError(status, message)` for HTTP-style failures, so the retry logic can tell a rate limit (retry) from a bad key (don't).
 
+## Trace tool calls
+
+```ts
+const logs = await tracer.traceTool(
+  "fetch_logs",
+  { service: "billing", window: "6h" },
+  async () => queryLogs("billing"),
+  { runId: run.id, parentId: planSpanId },
+);
+```
+
 ## Known limitations
 
-- The Gemini provider is tested against mocked responses. Live verification is still pending.
 - A model missing from the pricing table is recorded with cost 0.
 - No budgets or alerts yet.
 - ESM only. No CommonJS build.
@@ -132,11 +160,12 @@ Throw `ProviderError(status, message)` for HTTP-style failures, so the retry log
 ```
 src/
   index.ts        public entry point
-  tracer/         schemas and span recording
+  tracer/         schemas, model/tool tracing, fallback
   provider/       Groq and Gemini, plus the provider interface
   resilience/     retries, timeouts, fallback wrapper
   cost/           pricing table and cost calculation
-  storage/        adapter interface, in-memory, and SQLite
+  storage/        adapter interface, in-memory, SQLite, and Postgres
+dashboard/        Next.js dashboard reading from Neon Postgres
 ```
 
 ## Development
@@ -153,14 +182,14 @@ npm run build
 ## Roadmap
 
 - [x] Schemas, tracer, and storage adapter
-- [x] In-memory and SQLite storage
-- [x] Groq and Gemini providers
+- [x] In-memory, SQLite, and Neon Postgres storage (`listRuns()`)
+- [x] Groq and Gemini providers (Gemini live-verified)
 - [x] Retries, timeouts, and provider fallback
 - [x] Cost tracking
-- [ ] Published to npm (v0.1)
-- [ ] Verify the Gemini provider against the live API
+- [x] Tool span tracing (`traceTool()`)
+- [x] Published to npm (v0.1)
+- [x] Dashboard
 - [ ] Eval runner and regression comparison
-- [ ] Dashboard
 - [ ] Budgets and alerts
 - [ ] Used in a real project (ClipForge or Velo)
 

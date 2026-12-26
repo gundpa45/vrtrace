@@ -105,4 +105,16 @@ describe("SqliteStorage", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("lists runs newest first and respects limit", async () => {
+    const store = new SqliteStorage();
+    await store.saveRun({ ...run, id: "r1", startAt: 1000 });
+    await store.saveRun({ ...run, id: "r3", startAt: 3000 });
+    await store.saveRun({ ...run, id: "r2", startAt: 2000 });
+
+    expect((await store.listRuns()).map((r) => r.id)).toEqual(["r3", "r2", "r1"]);
+    expect((await store.listRuns({ limit: 2 })).map((r) => r.id)).toEqual(["r3", "r2"]);
+    expect(await store.listRuns({ limit: 0 })).toEqual([]);
+    store.close();
+  });
 });

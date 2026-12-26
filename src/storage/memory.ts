@@ -1,4 +1,4 @@
-import type { StorageAdapter } from "./adapter.js";
+import type { StorageAdapter, ListRunsOptions } from "./adapter.js";
 import type { Run } from "../tracer/run.js";
 import type { Span } from "../tracer/schema.js";
 
@@ -22,5 +22,11 @@ export class MemoryStorage implements StorageAdapter {
     return [...this.spans.values()]
       .filter((span) => span.runId === runId)
       .sort((a, b) => a.startAt - b.startAt);
+  }
+
+  async listRuns(options?: ListRunsOptions) {
+    const sorted = [...this.runs.values()].sort((a, b) => b.startAt - a.startAt);
+    if (options?.limit === undefined) return sorted;
+    return sorted.slice(0, Math.max(0, Math.floor(options.limit)));
   }
 }

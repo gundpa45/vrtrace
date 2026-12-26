@@ -32,9 +32,9 @@ export function createGroqProvider(apiKey: string): Provider {
       const data = await res.json();
 
       return {
-        text: data.choices[0].message.content,
-        inputTokens: data.usage.prompt_tokens,
-        outputTokens: data.usage.completion_tokens,
+        text: data.choices?.[0]?.message?.content ?? "",
+        inputTokens: data.usage?.prompt_tokens ?? 0,
+        outputTokens: data.usage?.completion_tokens ?? 0,
       };
     },
   };

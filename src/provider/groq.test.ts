@@ -36,4 +36,19 @@ describe("createGroqProvider", () => {
 
     expect(result).toEqual({ text: "hello", inputTokens: 3, outputTokens: 2 });
   });
+
+  it("defaults missing content and usage fields instead of throwing", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    }));
+
+    const groq = createGroqProvider("x");
+    expect(await groq.call({ model: "m", prompt: "hi" })).toEqual({
+      text: "",
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  });
 });

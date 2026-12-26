@@ -36,11 +36,6 @@ describe("MemoryStorage", () => {
     expect(await store.getRun("nope")).toBeUndefined();
   });
 
-  // TODO: getSpans returns spans sorted by startAt (save the later one first)
-  // TODO: saving the same span id twice gives one span, not two
-  // TODO: spans from another run don't show up
-  
-  
   it("returns spans sorted by startAt", async () => {
   const store = new MemoryStorage();
   await store.saveSpan(makeSpan("s2", "run_1", 2000)); // later one saved first
@@ -67,5 +62,16 @@ it("does not return spans from another run", async () => {
   const spans = await store.getSpans("run_1");
 
   expect(spans.map((s) => s.id)).toEqual(["s1"]);
+});
+
+it("lists runs newest first and respects limit", async () => {
+  const store = new MemoryStorage();
+  await store.saveRun({ ...run, id: "r1", startAt: 1000 });
+  await store.saveRun({ ...run, id: "r3", startAt: 3000 });
+  await store.saveRun({ ...run, id: "r2", startAt: 2000 });
+
+  expect((await store.listRuns()).map((r) => r.id)).toEqual(["r3", "r2", "r1"]);
+  expect((await store.listRuns({ limit: 2 })).map((r) => r.id)).toEqual(["r3", "r2"]);
+  expect(await store.listRuns({ limit: 0 })).toEqual([]);
 });
 });

@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import type { StorageAdapter } from "./adapter.js";
+import type { StorageAdapter, ListRunsOptions } from "./adapter.js";
 import { runSchema, type Run } from "../tracer/run.js";
 import { spanSchema, type Span } from "../tracer/schema.js";
 
@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS runs (
   status TEXT NOT NULL,
   total_cost_usd REAL NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_runs_start_at ON runs (start_at DESC);
 CREATE TABLE IF NOT EXISTS spans (
   id TEXT PRIMARY KEY,
   run_id TEXT NOT NULL,
@@ -145,6 +146,36 @@ export class SqliteStorage implements StorageAdapter {
         costUSD: row.cost_usd,
         status: row.status,
         error: row.error ?? undefined,
+      }),
+    );
+  }
+
+  async listRuns(options?: ListRunsOptions): Promise<Run[]> {
+    const limit =
+      options?.limit === undefined ? undefined : Math.max(0, Math.floor(options.limit));
+    if (limit === 0) return [];
+
+    const rows = (
+      limit === undefined
+        ? this.db
+            .prepare(
+              "SELECT id, start_at, end_at, status, total_cost_usd FROM runs ORDER BY start_at DESC",
+            )
+            .all()
+        : this.db
+            .prepare(
+              "SELECT id, start_at, end_at, status, total_cost_usd FROM runs ORDER BY start_at DESC LIMIT ?",
+            )
+            .all(limit)
+    ) as unknown as RunRow[];
+
+    return rows.map((row) =>
+      runSchema.parse({
+        id: row.id,
+        startAt: row.start_at,
+        endAt: row.end_at ?? undefined,
+        status: row.status,
+        totalCostUSD: row.total_cost_usd,
       }),
     );
   }

@@ -80,6 +80,50 @@ export function createTracer(
       return response;
     },
 
+    async traceTool<T>(
+      name: string,
+      input: unknown,
+      fn: () => Promise<T> | T,
+      ctx: { runId: string; parentId?: string; provider?: string },
+    ): Promise<T> {
+      const base = {
+        id: crypto.randomUUID(),
+        runId: ctx.runId,
+        parentId: ctx.parentId,
+        kind: "tool" as const,
+        provider: ctx.provider ?? "local",
+        model: name,
+        input,
+        startAt: Date.now(),
+        inputToken: 0,
+        outputToken: 0,
+        costUSD: 0,
+      };
+
+      let output: T;
+      try {
+        output = await fn();
+      } catch (err) {
+        await storage.saveSpan({
+          ...base,
+          output: undefined,
+          endAt: Date.now(),
+          status: "error",
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
+
+      await storage.saveSpan({
+        ...base,
+        output,
+        endAt: Date.now(),
+        status: "success",
+      });
+
+      return output;
+    },
+
     async traceWithFallback(
       targets: FallbackTarget[],
       prompt: string,
@@ -110,7 +154,8 @@ export function createTracer(
 
       const spans = await storage.getSpans(runId);
       const totalCostUSD = spans.reduce((sum, s) => sum + s.costUSD, 0);
-      const status = spans.some((s) => s.status === "error") ? "error" : "success";
+      const lastSpan = spans.at(-1);
+      const status = lastSpan?.status === "error" ? "error" : "success";
 
       await storage.saveRun({ ...run, endAt: Date.now(), status, totalCostUSD });
     },

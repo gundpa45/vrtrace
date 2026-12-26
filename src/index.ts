@@ -2,7 +2,7 @@ export { createTracer, type FallbackTarget } from "./tracer/tracer.js";
 export { spanSchema, type Span } from "./tracer/schema.js";
 export { runSchema, type Run } from "./tracer/run.js";
 
-export type { StorageAdapter } from "./storage/adapter.js";
+export type { StorageAdapter, ListRunsOptions } from "./storage/adapter.js";
 export { MemoryStorage } from "./storage/memory.js";
 
 export type { Provider, ModelRequest, ModelResponse } from "./provider/type.js";
